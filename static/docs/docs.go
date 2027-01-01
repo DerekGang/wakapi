@@ -1060,6 +1060,10 @@ const docTemplate = `{
                 "cli_version": {
                     "type": "string"
                 },
+                "createdAt": {
+                    "description": "audit field was only added retroactively (plus an accompanying migration), so legacy ones will be stamped / backfilled the date of whenever the migration ran",
+                    "type": "string"
+                },
                 "id": {
                     "type": "integer"
                 },
@@ -1088,6 +1092,18 @@ const docTemplate = `{
                 },
                 "ai_line_changes": {
                     "type": "integer"
+                },
+                "ai_model": {
+                    "description": "ignored because model might be parsed differently by wakatime",
+                    "type": "string"
+                },
+                "ai_model_complexity": {
+                    "description": "ignored because reasoning effort might be parsed differently by wakatime",
+                    "type": "string"
+                },
+                "ai_model_version": {
+                    "description": "ignored because model version might be parsed differently by wakatime",
+                    "type": "string"
                 },
                 "ai_output_tokens": {
                     "type": "integer"
@@ -1154,7 +1170,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "time": {
-                    "description": "note: on sqlite, table will have an additional column ` + "`" + `time_real` + "`" + `, introduced \"manually\" by migration 20260111\nsee https://github.com/muety/wakapi/issues/882 for details",
+                    "description": "note: on sqlite, the time column is stored as INTEGER (Unix epoch milliseconds) rather than TEXT\nsee https://github.com/muety/wakapi/issues/882 for details",
                     "type": "number"
                 },
                 "type": {
@@ -1330,6 +1346,9 @@ const docTemplate = `{
                 },
                 "ai_line_changes": {
                     "type": "integer"
+                },
+                "ai_model": {
+                    "type": "string"
                 },
                 "ai_output_tokens": {
                     "type": "integer"
@@ -1936,6 +1955,15 @@ const docTemplate = `{
         "v1.UserAgentEntry": {
             "type": "object",
             "properties": {
+                "ai_model": {
+                    "type": "string"
+                },
+                "ai_model_complexity": {
+                    "type": "string"
+                },
+                "ai_model_version": {
+                    "type": "string"
+                },
                 "editor": {
                     "type": "string"
                 },

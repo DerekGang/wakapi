@@ -102,6 +102,8 @@ func (h *HeartbeatApiHandler) Post(w http.ResponseWriter, r *http.Request) {
 		opSys := parsedHeader.OS
 		editor := parsedHeader.Editor
 		aiModel := parsedHeader.AIModel
+		aiModelVersion := parsedHeader.AIModelVersion
+		aiModelComplexity := parsedHeader.AIModelComplexity
 		machineName := machineNameHeader
 
 		if hb.UserAgent != "" {
@@ -110,12 +112,20 @@ func (h *HeartbeatApiHandler) Post(w http.ResponseWriter, r *http.Request) {
 			opSys = condition.Ternary[bool, string](localParsed.OS != "", localParsed.OS, opSys)
 			editor = condition.Ternary[bool, string](localParsed.Editor != "", localParsed.Editor, editor)
 			aiModel = condition.Ternary[bool, string](localParsed.AIModel != "", localParsed.AIModel, aiModel)
+			aiModelVersion = condition.Ternary[bool, string](localParsed.AIModelVersion != "", localParsed.AIModelVersion, aiModelVersion)
+			aiModelComplexity = condition.Ternary[bool, string](localParsed.AIModelComplexity != "", localParsed.AIModelComplexity, aiModelComplexity)
 		}
 		if hb.Machine != "" {
 			machineName = hb.Machine
 		}
 		if hb.AIModel != "" {
 			aiModel = hb.AIModel
+		}
+		if hb.AIModelVersion != "" {
+			aiModelVersion = hb.AIModelVersion
+		}
+		if hb.AIModelComplexity != "" {
+			aiModelComplexity = hb.AIModelComplexity
 		}
 
 		hb.Machine = machineName
@@ -126,6 +136,8 @@ func (h *HeartbeatApiHandler) Post(w http.ResponseWriter, r *http.Request) {
 		hb.OperatingSystem = opSys
 		hb.Editor = editor
 		hb.AIModel = aiModel
+		hb.AIModelVersion = aiModelVersion
+		hb.AIModelComplexity = aiModelComplexity
 		hb.UserAgent = userAgent
 
 		if err := hb.Validate(maxAge); err != nil {

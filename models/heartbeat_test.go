@@ -305,3 +305,28 @@ func TestHeartbeat_Hashed_IgnoresAIPromptLength(t *testing.T) {
 
 	assert.Equal(t, h1.Hashed().Hash, h2.Hashed().Hash)
 }
+
+func TestHeartbeat_Unmarshal_AIModelVersionAndComplexity(t *testing.T) {
+	raw := `{"entity":"claude-code","type":"app","time":1728422364.044,"ai_model":"opus","ai_model_version":"5-5","ai_model_complexity":"medium"}`
+
+	var parsed Heartbeat
+	assert.NoError(t, json.Unmarshal([]byte(raw), &parsed))
+	assert.Equal(t, "opus", parsed.AIModel)
+	assert.Equal(t, "5-5", parsed.AIModelVersion)
+	assert.Equal(t, "medium", parsed.AIModelComplexity)
+
+	// not serialized when unset
+	out, err := json.Marshal(&Heartbeat{Entity: "foo"})
+	assert.NoError(t, err)
+	assert.NotContains(t, string(out), "ai_model_version")
+	assert.NotContains(t, string(out), "ai_model_complexity")
+}
+
+func TestHeartbeat_Hashed_IgnoresAIModelVersionAndComplexity(t *testing.T) {
+	h1 := &Heartbeat{UserID: "user1", Entity: "entity1", Time: CustomTime(time.Unix(1600000000, 0))}
+	h2 := *h1
+	h2.AIModelVersion = "5-5"
+	h2.AIModelComplexity = "medium"
+
+	assert.Equal(t, h1.Hashed().Hash, h2.Hashed().Hash)
+}

@@ -210,3 +210,45 @@ func (suite *HeartbeatRepositoryTestSuite) TestStreamWithinWithColumns() {
 	assert.Empty(suite.T(), partial[0].Machine)
 	assert.Empty(suite.T(), partial[0].Type)
 }
+
+func (suite *HeartbeatRepositoryTestSuite) TestGetUserAgentsByUserIncludesModelVersionAndComplexity() {
+	repo := NewHeartbeatRepository(suite.TestDb)
+	created := suite.TestStartTime
+
+	create := func(ua, version, complexity string, offset time.Duration) {
+		hb := &models.Heartbeat{
+			UserID:            suite.TestUser.ID,
+			Entity:            "main.go",
+			Project:           "project",
+			Language:          "Go",
+			Type:              models.HeartbeatTypeFile,
+			UserAgent:         ua,
+			AIModel:           "opus",
+			AIModelVersion:    version,
+			AIModelComplexity: complexity,
+			Time:              models.CustomTime(created.Add(offset)),
+			CreatedAt:         models.CustomTime(created.Add(offset)),
+		}
+		hb.Hashed()
+		suite.Require().NoError(suite.TestDb.Create(hb).Error)
+	}
+
+	ua := "wakatime/v2.24.4 (darwin-25.4.0-arm64) go1.26.5 opus/5-5 claude-code/2.1.284"
+	// heartbeat stored before model version and complexity were parsed, plus a newer one with both values
+	create(ua, "", "", 0)
+	create(ua, "5-5", "medium", time.Minute)
+
+	userAgents, err := repo.GetUserAgentsByUser(suite.TestUser)
+	suite.Require().NoError(err)
+
+	var found *models.UserAgent
+	for _, entry := range userAgents {
+		if entry.Value == ua {
+			found = entry
+		}
+	}
+	suite.Require().NotNil(found)
+	assert.Equal(suite.T(), "opus", found.AIModel)
+	assert.Equal(suite.T(), "5-5", found.AIModelVersion)
+	assert.Equal(suite.T(), "medium", found.AIModelComplexity)
+}

@@ -363,108 +363,165 @@ func TestCommon_ParseUserAgent(t *testing.T) {
 
 func TestExtractAiModel(t *testing.T) {
 	tests := []struct {
-		name string
-		ua   string
-		want string
+		name           string
+		ua             string
+		wantModel      string
+		wantVersion    string
+		wantComplexity string
 	}{
 		{
 			"ai heartbeat with model and harness",
 			"wakatime/v1.0 (linux-6.6.0-x86_64) go1.21 opus/4.1-medium claude-code/2.1.45",
-			"opus",
+			"opus", "4.1", "medium",
 		},
 		{
 			"ai heartbeat with model harness and IDE plugin",
 			"wakatime/v1.0 (linux-6.6.0-x86_64) go1.21 opus/4.1-medium claude-code/2.1.45 vscode-wakatime/24.8.0",
-			"opus",
+			"opus", "4.1", "medium",
 		},
 		{
 			"codex heartbeat with gpt model",
 			"wakatime/v1.0 (linux-6.6.0-x86_64) go1.21 gpt/5.5-high codex-cli/0.141.0",
-			"gpt",
+			"gpt", "5.5", "high",
 		},
 		{
 			"copilot CLI with model",
 			"wakatime/v1.0 (linux-6.6.0-x86_64) go1.21 gpt/5 github-copilot-cli/1.2.3 copilot/4.5.6",
-			"gpt",
+			"gpt", "5", "",
 		},
 		{
 			"MiniMax style single-letter model token",
 			"wakatime/v1.0 (linux-6.6.0-x86_64) go1.21 M/3.0 claude-code/2.1.45",
-			"M",
+			"M", "3.0", "",
 		},
 		{
 			"AI harness without separate model returns empty",
 			"wakatime/v2.7.0 (linux-6.6.0-x86_64) go1.25.9 Claude/2.1.118",
-			"",
+			"", "", "",
 		},
 		{
 			"AI harness without separate model returns empty (claude-code)",
 			"wakatime/v1.0 (linux-6.6.0-x86_64) go1.21 claude-code/2.1.45",
-			"",
+			"", "", "",
 		},
 		{
 			"non-AI heartbeat returns empty",
 			"wakatime/13.0.7 (Linux-4.15.0-96-generic-x86_64-with-glibc2.4) Python3.8.0.final.0 GoLand/2019.3.4 GoLand-wakatime/11.0.1",
-			"",
+			"", "", "",
 		},
 		{
 			"cursor heartbeat (harness is cursor, no separate model) returns empty",
 			"wakatime/v1.105.0 (linux-6.11.8-zen1-2-zen-unknown) go1.23.3 cursor/1.93.1 vscode-wakatime/24.8.0",
-			"",
+			"", "", "",
 		},
 		{
 			"cursor heartbeat with model",
 			"wakatime/v1.0 (linux-6.6.0-x86_64) go1.21 composer/2.5 Cursor/1.105.1",
-			"composer",
+			"composer", "2.5", "",
 		},
 		{
 			"windsurf heartbeat with swe model",
 			"wakatime/v1.0 (linux-6.6.0-x86_64) go1.21 swe/1.5 Windsurf/1.99.3 vscode-wakatime/25.1.1",
-			"swe",
+			"swe", "1.5", "",
 		},
 		{
 			"gemini model in vscode",
 			"wakatime/v1.0 (linux-6.6.0-x86_64) go1.21 gemini/3-flash-preview vscode/1.95.3 vscode-wakatime/24.8.0",
-			"gemini",
+			"gemini", "3-flash-preview", "",
 		},
 		{
 			"gemini model in antigravity CLI",
 			"wakatime/v1.0 (linux-6.6.0-x86_64) go1.21 gemini/2.0-flash antigravity-cli/1.0.10 antigravity-cli-wakatime/1.0.0",
-			"gemini",
+			"gemini", "2.0-flash", "",
 		},
 		{
 			"opencode CLI with gpt model",
 			"wakatime/v1.0 (linux-6.6.0-x86_64) go1.21 gpt/5.2 opencode-cli/1.0.0",
-			"gpt",
+			"gpt", "5.2", "",
 		},
 		{
 			"grok-build with claude model",
 			"wakatime/v1.0 (linux-6.6.0-x86_64) go1.21 claude-3-5-sonnet/20241022 grok-build/1.0.0",
-			"claude-3-5-sonnet",
+			"claude-3-5-sonnet", "20241022", "",
 		},
 		{
 			"qwen-code CLI with qwen model",
 			"wakatime/v1.0 (linux-6.6.0-x86_64) go1.21 qwen/3-coder-plus qwen-code-cli/1.0.0",
-			"qwen",
+			"qwen", "3-coder-plus", "",
 		},
 		{
 			// https://github.com/muety/wakapi/issues/979
 			"neovim with wakatime.nvim returns empty",
 			"wakatime/v2.7.0 (linux-6.8.0-110-generic-x86_64) go1.25.9 neovim/0.9 wakatime.nvim/12.0.0",
-			"",
+			"", "", "",
 		},
 		{
 			"neovim with AI model and wakatime.nvim",
 			"wakatime/v2.7.0 (linux-6.8.0-110-generic-x86_64) go1.25.9 opus/4.1-medium neovim/0.9 wakatime.nvim/12.0.0",
-			"opus",
+			"opus", "4.1", "medium",
+		},
+		{
+			// https://github.com/muety/wakapi/issues/988
+			"claude code with version but no reasoning effort",
+			"wakatime/v2.24.4 (darwin-25.4.0-arm64) go1.26.5 opus/5-5 claude-code/2.1.284",
+			"opus", "5-5", "",
+		},
+		{
+			// https://github.com/muety/wakapi/issues/988
+			"codex with model variant and reasoning effort",
+			"wakatime/v2.24.4 (linux-6.6.0-x86_64) go1.26.5 gpt/6-sol-medium codex-vscode/0.155.1",
+			"gpt", "6-sol", "medium",
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			parts := strings.Fields(tt.ua)
-			got := extractAiModel(tt.ua, parts)
-			assert.Equal(t, tt.want, got)
+			gotModel, gotVersion, gotComplexity := extractAiModel(tt.ua, parts)
+			assert.Equal(t, tt.wantModel, gotModel)
+			assert.Equal(t, tt.wantVersion, gotVersion)
+			assert.Equal(t, tt.wantComplexity, gotComplexity)
+		})
+	}
+}
+
+func TestParseUserAgent_AIModelVersionAndComplexity(t *testing.T) {
+	tests := []struct {
+		name           string
+		ua             string
+		wantModel      string
+		wantVersion    string
+		wantComplexity string
+	}{
+		{
+			"claude code with version only",
+			"wakatime/v2.24.4 (darwin-25.4.0-arm64) go1.26.5 opus/5-5 claude-code/2.1.284",
+			"opus", "5-5", "",
+		},
+		{
+			"codex with version and reasoning effort",
+			"wakatime/v2.24.4 (linux-6.6.0-x86_64) go1.26.5 gpt/6-sol-medium codex-vscode/0.155.1",
+			"gpt", "6-sol", "medium",
+		},
+		{
+			"version suffix is not mistaken for reasoning effort",
+			"wakatime/v1.0 (linux-6.6.0-x86_64) go1.21 gemini/3-flash-preview vscode/1.95.3 vscode-wakatime/24.8.0",
+			"gemini", "3-flash-preview", "",
+		},
+		{
+			"heartbeat without model token",
+			"wakatime/13.0.7 (Linux-4.15.0-96-generic-x86_64-with-glibc2.4) Python3.8.0.final.0 GoLand/2019.3.4 GoLand-wakatime/11.0.1",
+			"", "", "",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			parsed, err := ParseUserAgent(tt.ua)
+			assert.NoError(t, err)
+			assert.Equal(t, tt.wantModel, parsed.AIModel)
+			assert.Equal(t, tt.wantVersion, parsed.AIModelVersion)
+			assert.Equal(t, tt.wantComplexity, parsed.AIModelComplexity)
 		})
 	}
 }

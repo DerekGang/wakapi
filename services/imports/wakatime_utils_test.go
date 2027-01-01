@@ -47,16 +47,25 @@ func TestMapHeartbeat_AiFields(t *testing.T) {
 
 func TestMapHeartbeat_AIModel(t *testing.T) {
 	userAgents := map[string]*wakatime.UserAgentEntry{
-		"ua1": {Id: "ua1", AIModel: "gpt-4o"},
+		"ua1": {Id: "ua1", AIModel: "gpt-4o", AIModelVersion: "6-sol", AIModelComplexity: "medium"},
 	}
 
 	// heartbeat without own ai_model falls back to the one from the user agent
 	hb := mapHeartbeat(&wakatime.HeartbeatEntry{UserAgentId: "ua1"}, userAgents, nil, &models.User{ID: "user1"})
 	assert.Equal(t, "gpt-4o", hb.AIModel)
+	assert.Equal(t, "6-sol", hb.AIModelVersion)
+	assert.Equal(t, "medium", hb.AIModelComplexity)
 
 	// heartbeat-level ai_model (as returned by wakapi's compat endpoint) takes precedence
 	hb = mapHeartbeat(&wakatime.HeartbeatEntry{UserAgentId: "ua1", AIModel: "claude-sonnet-4"}, userAgents, nil, &models.User{ID: "user1"})
 	assert.Equal(t, "claude-sonnet-4", hb.AIModel)
+	assert.Equal(t, "6-sol", hb.AIModelVersion)
+	assert.Equal(t, "medium", hb.AIModelComplexity)
+
+	// raw user agent string (as returned by wakapi's compat endpoint) is parsed for model version and complexity
+	hb = mapHeartbeat(&wakatime.HeartbeatEntry{UserAgentId: "wakatime/v2.24.4 (darwin-25.4.0-arm64) go1.26.5 opus/5-5 claude-code/2.1.284"}, nil, nil, &models.User{ID: "user1"})
+	assert.Equal(t, "5-5", hb.AIModelVersion)
+	assert.Equal(t, "", hb.AIModelComplexity)
 }
 
 func TestMapHeartbeat_HashUnaffectedByAiFields(t *testing.T) {
@@ -77,6 +86,12 @@ func TestMapHeartbeat_HashUnaffectedByAiFields(t *testing.T) {
 	hb2 := mapHeartbeat(&entry2, nil, nil, &models.User{ID: "user1"})
 
 	assert.Equal(t, hb1.Hash, hb2.Hash)
+
+	// model version and complexity are ignored for hashing too
+	hb3 := mapHeartbeat(entry1, map[string]*wakatime.UserAgentEntry{
+		"ua1": {Id: "ua1", AIModelVersion: "5-5", AIModelComplexity: "medium"},
+	}, nil, &models.User{ID: "user1"})
+	assert.Equal(t, hb1.Hash, hb3.Hash)
 }
 
 func TestFetchUserAgents_AuthError(t *testing.T) {

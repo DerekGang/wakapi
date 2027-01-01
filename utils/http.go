@@ -76,6 +76,10 @@ var aiTools = set.New[string](
 
 var knownOs = set.New[string]("linux", "windows", "macos", "darwin", "win", "mac", "wsl")
 
+// knownReasoningEfforts are the reasoning-effort suffixes wakatime-cli appends to an AI model token, e.g. "opus/4.1-medium" or "gpt/5.5-high".
+// See https://github.com/wakatime/wakatime-cli/blob/cb6c885aa57ec70f55acbb581c25fd3d367db853/pkg/ai/ai.go#L883-L900
+var knownReasoningEfforts = set.New[string]("minimal", "low", "medium", "high", "xhigh", "max", "none")
+
 func init() {
 	cacheMaxAgeRe = regexp.MustCompile(cacheMaxAgePattern)
 }
@@ -139,9 +143,11 @@ func ParsePageParamsWithDefault(r *http.Request, page, size int) *PageParams {
 
 // ParsedUserAgent holds the result of parsing a User-Agent string.
 type ParsedUserAgent struct {
-	OS      string
-	Editor  string
-	AIModel string
+	OS                string
+	Editor            string
+	AIModel           string
+	AIModelVersion    string
+	AIModelComplexity string
 }
 
 // ParseUserAgent extracts the operating system, editor and – if present – the
@@ -161,7 +167,7 @@ func ParseUserAgent(ua string) (ParsedUserAgent, error) {
 			strings.HasPrefix(first, "firefox/") ||
 			strings.HasPrefix(first, "edge/") {
 
-			aiModel := extractAiModel(ua, parts)
+			aiModel, aiModelVersion, aiModelComplexity := extractAiModel(ua, parts)
 			editor := extractEditor(ua, parts, aiModel)
 			if editor == "KTextEditor" { // special treatment for neovim
 				editor = "kate"
@@ -188,9 +194,11 @@ func ParseUserAgent(ua string) (ParsedUserAgent, error) {
 			os = condition.Ternary[bool, string](osAllCaps, strings.ToUpper(os), strutil.Capitalize(os))
 
 			return ParsedUserAgent{
-				OS:      os,
-				Editor:  editor,
-				AIModel: aiModel,
+				OS:                os,
+				Editor:            editor,
+				AIModel:           aiModel,
+				AIModelVersion:    aiModelVersion,
+				AIModelComplexity: aiModelComplexity,
 			}, nil
 		}
 	}
@@ -325,7 +333,7 @@ func extractEditor(ua string, parts []string, aiModel string) string {
 	)
 }
 
-// extractAiModel returns the AI model name (e.g. "opus", "gpt", "gemini", "composer", "swe", "M") from a user agent string, or an empty string if the user agent does not contain an AI model token.
+// extractAiModel returns the AI model name (e.g. "opus", "gpt", "gemini", "composer", "swe", "M") together with its version (e.g. "4.1", "5-5") and reasoning effort (e.g. "medium", "high") from a user agent string, or empty strings if the user agent does not contain an AI model token.
 //
 // AI session heartbeats that include a model format the user agent by prepending the model (e.g. "opus/4.1-medium", "gpt/5.5-high", "gemini/3-flash-preview") in front of the AI harness or IDE editor token
 // See https://github.com/wakatime/wakatime-cli/blob/cb6c885aa57ec70f55acbb581c25fd3d367db853/pkg/ai/ai.go#L958-L989.
@@ -333,7 +341,7 @@ func extractEditor(ua string, parts []string, aiModel string) string {
 // - If multiple candidate tokens exist and the first token is not an AI harness itself, the first token is the prepended AI model token.
 // - If the first token is an AI harness (e.g. "Claude/2.1.118 PyCharm/2023.1"), it represents the harness itself without a separate model token.
 // - Single-token or non-AI user agents return empty.
-func extractAiModel(ua string, parts []string) string {
+func extractAiModel(ua string, parts []string) (model, version, complexity string) {
 	var candidates []string
 
 	for i := 1; i < len(parts); i++ {
@@ -360,15 +368,34 @@ func extractAiModel(ua string, parts []string) string {
 	// for "normal" heartbeats, only one candidate will remain after filtering core-, runtime and plugin tokens (namely the editor name)
 	// for ai heartbeats, there'll always be the model name, followed by either the agent harness or editor name
 	if len(candidates) < 2 {
-		return ""
+		return "", "", ""
 	}
 
 	c0Name := strings.Split(candidates[0], "/")[0]
 	if isAiHarness(strings.ToLower(c0Name)) {
-		return "" // first token is the AI harness itself (e.g. Claude/2.1.118 in PyCharm)
+		return "", "", "" // first token is the AI harness itself (e.g. Claude/2.1.118 in PyCharm)
 	}
 
-	return c0Name
+	version, complexity = extractAiModelVersion(candidates[0])
+	return c0Name, version, complexity
+}
+
+// extractAiModelVersion splits the part after "/" of an AI model token (e.g. "opus/4.1-medium" -> "4.1", "medium").
+// A trailing "-<effort>" only counts as reasoning effort if the suffix is a known effort value, so version suffixes like "3-flash-preview" stay part of the version.
+func extractAiModelVersion(token string) (version, complexity string) {
+	parts := strings.SplitN(token, "/", 2)
+	if len(parts) < 2 {
+		return "", ""
+	}
+
+	version = parts[1]
+	if idx := strings.LastIndex(version, "-"); idx > 0 {
+		if suffix := version[idx+1:]; knownReasoningEfforts.Contain(strings.ToLower(suffix)) {
+			version, complexity = version[:idx], suffix
+		}
+	}
+
+	return version, complexity
 }
 
 // extractPluginEditor extracts the editor represented by a WakaTime plugin token (e.g., "vscode-wakatime" -> "vscode", "wakatime.nvim" -> "neovim").

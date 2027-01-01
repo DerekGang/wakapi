@@ -120,7 +120,37 @@ func TestHeartbeatHandler_Post_Timeliness(t *testing.T) {
 		rec := httptest.NewRecorder()
 
 		heartbeatServiceMock.On("InsertBatch", mock.MatchedBy(func(hbs []*models.Heartbeat) bool {
-			return len(hbs) == 2 && hbs[0].AIModel == "claude-3-5-sonnet" && hbs[1].AIModel == "opus" && hbs[1].Editor == "Claude"
+			return len(hbs) == 2 && hbs[0].AIModel == "claude-3-5-sonnet" && hbs[1].AIModel == "opus" && hbs[1].AIModelVersion == "4.1" && hbs[1].AIModelComplexity == "medium" && hbs[1].Editor == "Claude"
+		})).Return(nil)
+
+		handler.Post(rec, req)
+
+		assert.Equal(t, http.StatusCreated, rec.Code)
+		heartbeatServiceMock.AssertExpectations(t)
+	})
+
+	t.Run("should parse ai_model_version and ai_model_complexity from payload and user-agent", func(t *testing.T) {
+		now := time.Now().Unix()
+
+		body := fmt.Sprintf(`[
+			{"entity": "file1.go", "time": %d, "user_agent": "wakatime/v2.24.4 (darwin-25.4.0-arm64) go1.26.5 opus/5-5 claude-code/2.1.284"},
+			{"entity": "file2.go", "time": %d, "user_agent": "wakatime/v2.24.4 (linux-6.6.0-x86_64) go1.26.5 gpt/6-sol-medium codex-vscode/0.155.1"},
+			{"entity": "file3.go", "time": %d, "ai_model": "claude-3-5-sonnet", "ai_model_version": "20241022", "ai_model_complexity": "high"}
+		]`, now, now, now)
+		req := httptest.NewRequest(http.MethodPost, "/heartbeats", bytes.NewBufferString(body))
+
+		sharedData := config.NewSharedData()
+		ctx := context.WithValue(req.Context(), config.KeySharedData, sharedData)
+		req = req.WithContext(ctx)
+		routeutils.SetPrincipal(req, user)
+
+		rec := httptest.NewRecorder()
+
+		heartbeatServiceMock.On("InsertBatch", mock.MatchedBy(func(hbs []*models.Heartbeat) bool {
+			return len(hbs) == 3 &&
+				hbs[0].AIModel == "opus" && hbs[0].AIModelVersion == "5-5" && hbs[0].AIModelComplexity == "" &&
+				hbs[1].AIModel == "gpt" && hbs[1].AIModelVersion == "6-sol" && hbs[1].AIModelComplexity == "medium" &&
+				hbs[2].AIModel == "claude-3-5-sonnet" && hbs[2].AIModelVersion == "20241022" && hbs[2].AIModelComplexity == "high"
 		})).Return(nil)
 
 		handler.Post(rec, req)
